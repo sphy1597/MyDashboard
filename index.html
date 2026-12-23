@@ -129,6 +129,8 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
 .title-input::placeholder{color:var(--muted);opacity:.7}
 .props-list{display:flex;flex-direction:column;gap:2px}
 .prop{display:grid;grid-template-columns:96px minmax(0,1fr);align-items:center;gap:8px;min-height:38px}
+.date-rows{display:contents}
+.prop[hidden]{display:none}
 .prop > label{color:var(--muted);font-size:14px}
 .prop select,.prop input[type="date"]{border:1px solid transparent;background:transparent;border-radius:6px;padding:6px 8px;font-size:15px;width:100%;max-width:260px}
 .prop select:hover,.prop input[type="date"]:hover{background:var(--hover)}
@@ -191,11 +193,7 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
       <div class="prop"><label for="f-status">상태</label><select id="f-status"></select></div>
       <div class="prop"><label for="f-priority">우선순위</label><select id="f-priority"></select></div>
       <div class="prop"><label for="f-cat">카테고리</label><select id="f-cat"></select></div>
-      <div class="prop"><label for="f-received">접수일</label><input id="f-received" type="date"></div>
-      <div class="prop"><label for="f-start">시작일</label><input id="f-start" type="date"></div>
-      <div class="prop"><label for="f-expend">예상 종료일</label><input id="f-expend" type="date"></div>
-      <div class="prop"><label for="f-end">종료일</label><input id="f-end" type="date"></div>
-      <div class="prop"><label for="f-due">마감일</label><input id="f-due" type="date"></div>
+      <div class="date-rows" id="date-rows"></div>
       <div class="prop"><label for="f-progress">진행률</label>
         <div class="prop-range"><input id="f-progress" type="range" min="0" max="100" step="5" value="0"><span id="f-progress-label">0%</span></div>
       </div>
@@ -310,11 +308,11 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
     }
     return [
       c('운영 서버 점검 공지 확인', '점검 시간대에 걸리는 작업이 있는지 확인', 'work','todo','high', d(-1), 0, {received:d(-4)}),
-      c('주간 보고서 초안 작성', '이번 주 진행 현황과 다음 주 계획 정리', 'work','todo','mid', d(1), 20, {received:d(-2)}),
+      c('주간 보고서 초안 작성', '이번 주 진행 현황과 다음 주 계획 정리', 'work','todo','mid', d(1), 20, {received:d(-2), expStart:d(0), expEnd:d(1)}),
       c('대시보드 필터 응답 속도 점검', '느린 쿼리 3건의 원인 확인', 'work','doing','high', d(0), 60, {received:d(-5), start:d(-3), expEnd:d(1)}),
       c('통계 강의 3~4주차', '', 'study','doing','mid', d(3), 45, {received:d(-6), start:d(-4), expEnd:d(3)}),
       c('논문 초록 두 편 읽기', '핵심 방법론만 메모', 'study','wait','low', d(2), 70, {received:d(-3), expEnd:d(2)}),
-      c('영어 표현 20개 암기', '', 'study','todo','low', d(4), 0),
+      c('영어 표현 20개 암기', '', 'study','todo','low', d(4), 0, {received:d(-1), expStart:d(2), expEnd:d(4)}),
       c('러닝 5km', '', 'fit','todo','mid', d(0), 0),
       c('스트레칭 15분', '', 'fit','done','mid', '', 100, {doneAt: now - 3600000, received:d(-2), start:d(-1), end:d(0)}),
       c('치과 예약 전화', '', 'life','todo','low', d(6), 0),
@@ -327,7 +325,7 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
       if (c.status === 'review') c.status = 'wait';
       if (!c.priority) c.priority = 'mid';
       if (typeof c.progress !== 'number') c.progress = 0;
-      ['received','start','expEnd','end'].forEach(function(k){ if (typeof c[k] !== 'string') c[k] = ''; });
+      ['received','start','expStart','expEnd','end'].forEach(function(k){ if (typeof c[k] !== 'string') c[k] = ''; });
     });
     return s;
   }
@@ -563,6 +561,34 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
 
   $('#f-progress').addEventListener('input', function(){ $('#f-progress-label').textContent = this.value + '%'; });
 
+  /* date fields shown in the panel depend on the selected status */
+  var DATE_DEFS = {
+    received: ['접수일',      'f-received'],
+    start:    ['시작일',      'f-start'],
+    expStart: ['예상 시작일', 'f-expstart'],
+    expEnd:   ['예상 종료일', 'f-expend'],
+    end:      ['종료일',      'f-end'],
+    due:      ['마감일',      'f-due']
+  };
+  var DATE_ORDER = {
+    todo:  ['received','expStart','expEnd','due'],
+    doing: ['received','start','due','expEnd'],
+    wait:  ['received','start','due','expEnd'],
+    done:  ['received','start','due','end']
+  };
+  var dateRowEls = {};
+  Object.keys(DATE_DEFS).forEach(function(k){
+    var d = DATE_DEFS[k];
+    dateRowEls[k] = h('div',{class:'prop',hidden:true}, h('label',{for:d[1],text:d[0]}), h('input',{id:d[1],type:'date'}));
+    $('#date-rows').append(dateRowEls[k]);
+  });
+  function applyDateRows(status){
+    var order = DATE_ORDER[status] || DATE_ORDER.todo;
+    Object.keys(dateRowEls).forEach(function(k){ dateRowEls[k].hidden = order.indexOf(k) < 0; });
+    order.forEach(function(k){ $('#date-rows').append(dateRowEls[k]); });
+  }
+  $('#f-status').addEventListener('change', function(){ applyDateRows(this.value); });
+
   function resetDel(){ armed = false; var b = $('#btn-del'); b.textContent = '삭제'; b.classList.remove('armed'); }
 
   function openEditor(card, presetValue){
@@ -579,9 +605,11 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
     $('#f-memo').value = card ? (card.memo || '') : '';
     $('#f-status').value = card ? card.status : def.status;
     $('#f-priority').value = card ? card.priority : def.priority;
+    applyDateRows($('#f-status').value);
     $('#f-cat').value = card ? card.cat : def.cat;
     $('#f-received').value = card ? (card.received || '') : ymd(new Date());
     $('#f-start').value = card ? (card.start || '') : '';
+    $('#f-expstart').value = card ? (card.expStart || '') : '';
     $('#f-expend').value = card ? (card.expEnd || '') : '';
     $('#f-end').value = card ? (card.end || '') : '';
     $('#f-due').value = card ? (card.due || '') : '';
@@ -611,6 +639,7 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
       cat: $('#f-cat').value,
       received: $('#f-received').value,
       start: $('#f-start').value,
+      expStart: $('#f-expstart').value,
       expEnd: $('#f-expend').value,
       end: $('#f-end').value,
       due: $('#f-due').value,
