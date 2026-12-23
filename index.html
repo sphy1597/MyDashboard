@@ -127,7 +127,14 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
 .canvas-body{flex:1;min-height:0;overflow:auto;padding:22px 28px 20px;display:flex;flex-direction:column;gap:20px}
 .title-input{border:0;outline:0;background:transparent;font-size:28px;font-weight:700;letter-spacing:-.01em;line-height:1.3;width:100%;padding:0;color:var(--ink)}
 .title-input::placeholder{color:var(--muted);opacity:.7}
-.props-list{display:flex;flex-direction:column;gap:2px}
+.props-list{display:flex;flex-direction:column;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pf{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pf[hidden]{display:none}
+.pf > label{color:var(--muted);font-size:13px}
+.pf select,.pf input{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:7px 10px;font-size:15px;width:100%;min-width:0}
+.pf select:focus,.pf input:focus{border-color:var(--accent);outline:0}
 .prop{display:grid;grid-template-columns:96px minmax(0,1fr);align-items:center;gap:8px;min-height:38px}
 .date-rows{display:contents}
 .prop[hidden]{display:none}
@@ -190,10 +197,13 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
   <div class="canvas-body">
     <input class="title-input" id="f-title" required maxlength="120" autocomplete="off" placeholder="제목 없음" aria-label="제목">
     <div class="props-list">
-      <div class="prop"><label for="f-status">상태</label><select id="f-status"></select></div>
-      <div class="prop"><label for="f-priority">우선순위</label><select id="f-priority"></select></div>
-      <div class="prop"><label for="f-cat">카테고리</label><select id="f-cat"></select></div>
-      <div class="date-rows" id="date-rows"></div>
+      <div class="grid3">
+        <div class="pf"><label for="f-status">상태</label><select id="f-status"></select></div>
+        <div class="pf"><label for="f-priority">우선순위</label><select id="f-priority"></select></div>
+        <div class="pf"><label for="f-cat">카테고리</label><select id="f-cat"></select></div>
+      </div>
+      <div class="grid2" id="dates-a"></div>
+      <div class="grid2" id="dates-b"></div>
       <div class="prop"><label for="f-progress">진행률</label>
         <div class="prop-range"><input id="f-progress" type="range" min="0" max="100" step="5" value="0"><span id="f-progress-label">0%</span></div>
       </div>
@@ -561,32 +571,31 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
 
   $('#f-progress').addEventListener('input', function(){ $('#f-progress-label').textContent = this.value + '%'; });
 
-  /* date fields shown in the panel depend on the selected status */
+  /* line 2: received + due. line 3 depends on status:
+     todo: expected start / expected end, doing & wait: start / expected end, done: start / end */
   var DATE_DEFS = {
     received: ['접수일',      'f-received'],
-    start:    ['시작일',      'f-start'],
+    due:      ['마감일',      'f-due'],
     expStart: ['예상 시작일', 'f-expstart'],
+    start:    ['시작일',      'f-start'],
     expEnd:   ['예상 종료일', 'f-expend'],
-    end:      ['종료일',      'f-end'],
-    due:      ['마감일',      'f-due']
+    end:      ['종료일',      'f-end']
   };
-  var DATE_ORDER = {
-    todo:  ['received','expStart','expEnd','due'],
-    doing: ['received','start','due','expEnd'],
-    wait:  ['received','start','due','expEnd'],
-    done:  ['received','start','due','end']
-  };
-  var dateRowEls = {};
+  var dateEls = {};
   Object.keys(DATE_DEFS).forEach(function(k){
     var d = DATE_DEFS[k];
-    dateRowEls[k] = h('div',{class:'prop',hidden:true}, h('label',{for:d[1],text:d[0]}), h('input',{id:d[1],type:'date'}));
-    $('#date-rows').append(dateRowEls[k]);
+    dateEls[k] = h('div',{class:'pf'}, h('label',{for:d[1],text:d[0]}), h('input',{id:d[1],type:'date'}));
   });
   function applyDateRows(status){
-    var order = DATE_ORDER[status] || DATE_ORDER.todo;
-    Object.keys(dateRowEls).forEach(function(k){ dateRowEls[k].hidden = order.indexOf(k) < 0; });
-    order.forEach(function(k){ $('#date-rows').append(dateRowEls[k]); });
+    var b = [status === 'todo' ? 'expStart' : 'start', status === 'done' ? 'end' : 'expEnd'];
+    var shown = ['received','due'].concat(b);
+    Object.keys(dateEls).forEach(function(k){ dateEls[k].hidden = shown.indexOf(k) < 0; });
+    $('#dates-a').append(dateEls.received, dateEls.due);
+    $('#dates-b').append(dateEls[b[0]], dateEls[b[1]]);
+    /* fields not shown stay in the DOM so their values are kept */
+    Object.keys(dateEls).forEach(function(k){ if (dateEls[k].hidden) $('#dates-b').append(dateEls[k]); });
   }
+  applyDateRows('todo');
   $('#f-status').addEventListener('change', function(){ applyDateRows(this.value); });
 
   function resetDel(){ armed = false; var b = $('#btn-del'); b.textContent = '삭제'; b.classList.remove('armed'); }
