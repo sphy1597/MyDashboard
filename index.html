@@ -98,8 +98,11 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
 .memo{margin:0;font-size:13px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .person{display:flex;align-items:center;gap:8px;font-size:15px}
 .avatar{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--accent-ink);background:var(--g)}
-.date{font-size:15px;font-variant-numeric:tabular-nums}
+.dates{display:flex;flex-direction:column;gap:3px;width:100%}
+.date{display:flex;align-items:baseline;gap:8px;font-size:14px;font-variant-numeric:tabular-nums}
+.date .dl{color:var(--muted);font-size:12px;min-width:4.6em}
 .date.over{color:var(--crit)}
+.date.over .dl{color:inherit;opacity:.75}
 .prog{display:flex;align-items:center;gap:10px;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
 .track{flex:1;height:6px;border-radius:3px;background:var(--hover);overflow:hidden}
 .fill{height:100%;background:var(--good);border-radius:3px}
@@ -110,8 +113,12 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
 
 .scrim{position:fixed;inset:0;background:rgba(10,16,22,.35);z-index:10}
 .scrim[hidden]{display:none}
-.canvas{position:fixed;top:0;right:0;bottom:0;width:min(580px,100%);background:var(--surface);border-left:1px solid var(--line);box-shadow:-10px 0 28px rgb(0 0 0 / .14);z-index:11;display:flex;flex-direction:column}
+.canvas{position:fixed;top:0;right:0;bottom:0;width:min(var(--panel-w,580px),100%);background:var(--surface);border-left:1px solid var(--line);box-shadow:-10px 0 28px rgb(0 0 0 / .14);z-index:11;display:flex;flex-direction:column}
 .canvas[hidden]{display:none}
+.resizer{position:absolute;left:-5px;top:0;bottom:0;width:11px;cursor:col-resize;touch-action:none;z-index:2}
+.resizer::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:3px;background:transparent}
+.resizer:hover::after,.resizer.active::after,.resizer:focus-visible::after{background:var(--accent)}
+.resizer:focus-visible{outline:0}
 .canvas-bar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);font-size:14px}
 #modal-title{font-weight:600}
 .spacer{flex:1}
@@ -140,6 +147,7 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
 .btn.danger.armed{background:var(--crit);border-color:var(--crit);color:#fff}
 
 @media (max-width:640px){
+  .resizer{display:none}
   h1{font-size:30px}
   .cover{height:140px}
   .search input{width:90px}
@@ -171,6 +179,7 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
 
 <div class="scrim" id="overlay" hidden></div>
 <form class="canvas" id="form" role="dialog" aria-modal="true" aria-labelledby="modal-title" hidden>
+  <div class="resizer" id="resizer" role="separator" aria-orientation="vertical" aria-label="패널 너비 조절 (좌우 방향키, 더블클릭으로 초기화)" tabindex="0"></div>
   <div class="canvas-bar">
     <span id="modal-title">카드 수정</span>
     <span class="spacer"></span>
@@ -182,7 +191,11 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
       <div class="prop"><label for="f-status">상태</label><select id="f-status"></select></div>
       <div class="prop"><label for="f-priority">우선순위</label><select id="f-priority"></select></div>
       <div class="prop"><label for="f-cat">카테고리</label><select id="f-cat"></select></div>
-      <div class="prop"><label for="f-due">일정</label><input id="f-due" type="date"></div>
+      <div class="prop"><label for="f-received">접수일</label><input id="f-received" type="date"></div>
+      <div class="prop"><label for="f-start">시작일</label><input id="f-start" type="date"></div>
+      <div class="prop"><label for="f-expend">예상 종료일</label><input id="f-expend" type="date"></div>
+      <div class="prop"><label for="f-end">종료일</label><input id="f-end" type="date"></div>
+      <div class="prop"><label for="f-due">마감일</label><input id="f-due" type="date"></div>
       <div class="prop"><label for="f-progress">진행률</label>
         <div class="prop-range"><input id="f-progress" type="range" min="0" max="100" step="5" value="0"><span id="f-progress-label">0%</span></div>
       </div>
@@ -251,6 +264,40 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
   function parse(s){ var p = s.split('-'); return new Date(+p[0], +p[1]-1, +p[2]); }
   function dayDiff(s){ return Math.round((parse(s) - parse(ymd(new Date()))) / 86400000); }
   function fmtDate(s){ return parse(s).toLocaleDateString('ko-KR', {year:'numeric', month:'long', day:'numeric'}); }
+  function fmtShort(s){
+    var d = parse(s);
+    return d.getFullYear() === new Date().getFullYear()
+      ? (d.getMonth()+1)+'월 '+d.getDate()+'일'
+      : d.getFullYear()+'년 '+(d.getMonth()+1)+'월 '+d.getDate()+'일';
+  }
+  function autoDates(c){
+    var t = ymd(new Date());
+    if (c.status === 'doing' && !c.start) c.start = t;
+    if (c.status === 'done' && !c.end) c.end = t;
+  }
+
+  /* dates shown on a card depend on its status (1 to 2 only) */
+  var DATE_LABELS = {received:'접수', start:'시작', expEnd:'예상 종료', end:'종료', due:'마감'};
+  var DATE_PREF = {todo:['received','due'], doing:['start','expEnd'], wait:['due'], done:['end']};
+  function cardDates(c){
+    var open = c.status !== 'done';
+    var list = (DATE_PREF[c.status] || ['due']).filter(function(k){ return c[k]; });
+    var urgent = open && c.due && dayDiff(c.due) <= 3;
+    if (urgent && list.indexOf('due') < 0) list = list.slice(0,1).concat('due');
+    if (!list.length && open && c.due) list = ['due'];
+    return list.slice(0,2);
+  }
+  function dateRows(c){
+    var keys = cardDates(c);
+    if (!keys.length) return null;
+    var box = h('div',{class:'dates'});
+    keys.forEach(function(k){
+      var late = k === 'due' && c.status !== 'done' && dayDiff(c.due) < 0;
+      box.append(h('div',{class:'date'+(late?' over':'')}, h('span',{class:'dl',text:DATE_LABELS[k]}), fmtShort(c[k])));
+    });
+    return box;
+  }
+
   function uid(){ return Math.random().toString(36).slice(2,10); }
 
   function seed(){
@@ -262,17 +309,17 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
       return o;
     }
     return [
-      c('운영 서버 점검 공지 확인', '점검 시간대에 걸리는 작업이 있는지 확인', 'work','todo','high', d(-1), 0),
-      c('주간 보고서 초안 작성', '이번 주 진행 현황과 다음 주 계획 정리', 'work','todo','mid', d(1), 20),
-      c('대시보드 필터 응답 속도 점검', '느린 쿼리 3건의 원인 확인', 'work','doing','high', d(0), 60),
-      c('통계 강의 3~4주차', '', 'study','doing','mid', d(3), 45),
-      c('논문 초록 두 편 읽기', '핵심 방법론만 메모', 'study','wait','low', d(2), 70),
+      c('운영 서버 점검 공지 확인', '점검 시간대에 걸리는 작업이 있는지 확인', 'work','todo','high', d(-1), 0, {received:d(-4)}),
+      c('주간 보고서 초안 작성', '이번 주 진행 현황과 다음 주 계획 정리', 'work','todo','mid', d(1), 20, {received:d(-2)}),
+      c('대시보드 필터 응답 속도 점검', '느린 쿼리 3건의 원인 확인', 'work','doing','high', d(0), 60, {received:d(-5), start:d(-3), expEnd:d(1)}),
+      c('통계 강의 3~4주차', '', 'study','doing','mid', d(3), 45, {received:d(-6), start:d(-4), expEnd:d(3)}),
+      c('논문 초록 두 편 읽기', '핵심 방법론만 메모', 'study','wait','low', d(2), 70, {received:d(-3), expEnd:d(2)}),
       c('영어 표현 20개 암기', '', 'study','todo','low', d(4), 0),
       c('러닝 5km', '', 'fit','todo','mid', d(0), 0),
-      c('스트레칭 15분', '', 'fit','done','mid', '', 100, {doneAt: now - 3600000}),
+      c('스트레칭 15분', '', 'fit','done','mid', '', 100, {doneAt: now - 3600000, received:d(-2), start:d(-1), end:d(0)}),
       c('치과 예약 전화', '', 'life','todo','low', d(6), 0),
       c('공과금 납부 확인', '', 'life','wait','mid', d(2), 0),
-      c('이번 달 지출 정리', '', 'life','done','mid', '', 100, {doneAt: now - 86400000*2})
+      c('이번 달 지출 정리', '', 'life','done','mid', '', 100, {doneAt: now - 86400000*2, received:d(-6), start:d(-4), end:d(-2)})
     ];
   }
   function normalize(s){
@@ -280,6 +327,7 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
       if (c.status === 'review') c.status = 'wait';
       if (!c.priority) c.priority = 'mid';
       if (typeof c.progress !== 'number') c.progress = 0;
+      ['received','start','expEnd','end'].forEach(function(k){ if (typeof c[k] !== 'string') c[k] = ''; });
     });
     return s;
   }
@@ -327,8 +375,9 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
     if (i < 0) return;
     var c = state.cards.splice(i,1)[0];
     if (f === 'status'){
-      var was = c.status === 'done';
+      var was = c.status === 'done', prevStatus = c.status;
       c.status = value;
+      if (prevStatus !== value) autoDates(c);
       if (value === 'done'){ if (!was) c.doneAt = Date.now(); } else { delete c.doneAt; }
     } else {
       c[f] = value;
@@ -410,7 +459,6 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
     var list = GROUPS[view];
     var idx = list.findIndex(function(x){return x.id===c[view];});
     var pr = grp('priority', c.priority), ct = grp('cat', c.cat), st = stateTag(c);
-    var overdue = c.status !== 'done' && c.due && dayDiff(c.due) < 0;
     var el = h('article',{class:'card'+(c.status==='done'?' is-done':''),draggable:'true','data-id':c.id,tabindex:'0',role:'button','aria-label':c.title+' 편집'},
       h('div',{class:'card-head'},
         icon('stack'),
@@ -425,7 +473,7 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
         c.memo ? h('p',{class:'memo',text:c.memo}) : null,
         h('div',{class:'person tone-'+ct.tone}, h('span',{class:'avatar',text:ct.name.charAt(0)}), ct.name),
         st ? tag(st) : null,
-        c.due ? h('div',{class:'date'+(overdue?' over':''),text:fmtDate(c.due)}) : null,
+        dateRows(c),
         c.progress > 0 ? h('div',{class:'prog'}, c.progress+'%', h('div',{class:'track'}, h('div',{class:'fill',style:'width:'+Math.max(0,Math.min(100,c.progress))+'%'}))) : null
       )
     );
@@ -532,6 +580,10 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
     $('#f-status').value = card ? card.status : def.status;
     $('#f-priority').value = card ? card.priority : def.priority;
     $('#f-cat').value = card ? card.cat : def.cat;
+    $('#f-received').value = card ? (card.received || '') : ymd(new Date());
+    $('#f-start').value = card ? (card.start || '') : '';
+    $('#f-expend').value = card ? (card.expEnd || '') : '';
+    $('#f-end').value = card ? (card.end || '') : '';
     $('#f-due').value = card ? (card.due || '') : '';
     $('#f-progress').value = card ? card.progress : 0;
     $('#f-progress-label').textContent = (card ? card.progress : 0) + '%';
@@ -557,6 +609,10 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
       status: $('#f-status').value,
       priority: $('#f-priority').value,
       cat: $('#f-cat').value,
+      received: $('#f-received').value,
+      start: $('#f-start').value,
+      expEnd: $('#f-expend').value,
+      end: $('#f-end').value,
       due: $('#f-due').value,
       progress: +$('#f-progress').value
     };
@@ -564,6 +620,7 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
     var prev = c ? c.status : null;
     if (!c){ c = {id: uid()}; state.cards.push(c); }
     Object.assign(c, vals);
+    if (prev !== c.status) autoDates(c);
     if (c.status === 'done'){ if (prev !== 'done') c.doneAt = Date.now(); } else { delete c.doneAt; }
     closeEditor();
     commit();
@@ -585,6 +642,44 @@ h1{margin:36px 0 6px;font-size:40px;font-weight:700;letter-spacing:-.02em;text-w
   overlay.addEventListener('mousedown', closeEditor);
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !overlay.hidden) closeEditor(); });
   $('#btn-new').addEventListener('click', function(){ openEditor(null); });
+
+  /* ---- resizable side panel (width is remembered in this browser) ---- */
+  var PW_KEY = 'kanban.panelw', PW_DEF = 580, PW_MIN = 400, curW = PW_DEF;
+  function pwMax(){ return Math.max(PW_MIN, Math.min(1100, Math.round(window.innerWidth * 0.92))); }
+  function setPanelW(w, save){
+    curW = Math.max(PW_MIN, Math.min(pwMax(), Math.round(w)));
+    panel.style.setProperty('--panel-w', curW + 'px');
+    if (save){ try { localStorage.setItem(PW_KEY, String(curW)); } catch(e){} }
+  }
+  (function(){
+    var w = PW_DEF;
+    try { var r = parseInt(localStorage.getItem(PW_KEY), 10); if (r) w = r; } catch(e){}
+    setPanelW(w, false);
+  })();
+  var rz = $('#resizer');
+  rz.addEventListener('pointerdown', function(e){
+    e.preventDefault();
+    rz.setPointerCapture(e.pointerId);
+    rz.classList.add('active');
+    document.body.style.userSelect = 'none';
+  });
+  rz.addEventListener('pointermove', function(e){
+    if (rz.classList.contains('active')) setPanelW(window.innerWidth - e.clientX, false);
+  });
+  function endResize(){
+    if (!rz.classList.contains('active')) return;
+    rz.classList.remove('active');
+    document.body.style.userSelect = '';
+    setPanelW(curW, true);
+  }
+  rz.addEventListener('pointerup', endResize);
+  rz.addEventListener('pointercancel', endResize);
+  rz.addEventListener('keydown', function(e){
+    if (e.key === 'ArrowLeft'){ e.preventDefault(); setPanelW(curW + 24, true); }
+    else if (e.key === 'ArrowRight'){ e.preventDefault(); setPanelW(curW - 24, true); }
+  });
+  rz.addEventListener('dblclick', function(){ setPanelW(PW_DEF, true); });
+  window.addEventListener('resize', function(){ setPanelW(curW, false); });
 
   renderTabs();
   render();
